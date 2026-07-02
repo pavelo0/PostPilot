@@ -8,7 +8,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
@@ -315,12 +314,6 @@ export function PostsDashboardPage() {
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-          <Button asChild variant="outline" size="sm" className="h-9 px-4">
-            <Link to="/dashboard/ai-assistant">
-              <Sparkles size={13} />
-              AI-генерация
-            </Link>
-          </Button>
           <Button asChild variant="primary" size="sm" className="h-9 px-4">
             <Link to="/dashboard/posts/new">
               <Plus size={14} />

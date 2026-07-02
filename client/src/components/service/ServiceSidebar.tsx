@@ -7,9 +7,7 @@ import {
 	LayoutGrid,
 	LogOut,
 	PanelLeft,
-	Radio,
-	Settings,
-	Sparkles
+	Settings
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -27,9 +25,7 @@ type NavItem = {
 const navItems: NavItem[] = [
 	{ icon: LayoutGrid, label: 'Обзор', href: '/dashboard' },
 	{ icon: FileText, label: 'Посты', href: '/dashboard/posts' },
-	{ icon: Sparkles, label: 'AI-помощник', href: '/dashboard/ai-assistant' },
 	{ icon: Calendar, label: 'Календарь', href: '/dashboard/calendar' },
-	{ icon: Radio, label: 'Каналы', href: '/dashboard/channels' },
 	{ icon: BarChart2, label: 'Аналитика', href: '/dashboard/analytics' },
 ];
 

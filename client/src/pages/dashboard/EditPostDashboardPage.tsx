@@ -115,7 +115,7 @@ function PostEditor({ post }: PostEditorProps) {
   const [body, setBody] = useState(post.body)
 
   // AI panel
-  const [showAI, setShowAI] = useState(false)
+  const [showAI, setShowAI] = useState(true)
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiResult, setAiResult] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
@@ -431,7 +431,7 @@ function PostEditor({ post }: PostEditorProps) {
 
               <div className="space-y-3 p-4">
                 <Textarea
-                  placeholder="Опишите, что нужно сгенерировать или улучшить..."
+                  placeholder="О чём будет ваш пост? Например: разбор кейса, совет аудитории, история из практики..."
                   value={aiPrompt}
                   onChange={(e) => setAiPrompt(e.target.value)}
                   className="min-h-[80px] resize-none border-border bg-background text-sm focus-visible:ring-1"
