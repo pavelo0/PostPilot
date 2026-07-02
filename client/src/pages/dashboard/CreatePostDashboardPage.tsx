@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Loader } from '@/components/ui/loader'
 import { Textarea } from '@/components/ui/textarea'
+import { AiPostAssistantPanel } from '@/components/post/AiPostAssistantPanel'
 import { useCreatePostMutation, usePublishPostMutation, useUploadPostMediaMutation } from '@/store/api/posts-api'
 import { getBotSetup, type BotChannelStatus } from '@/utils/bot/bot.api'
 import { postBodySchema } from '@/utils/posts/post.schema'
@@ -15,14 +16,12 @@ import {
   CalendarDays,
   ChevronDown,
   Code,
-  Copy,
   Eye,
   ImagePlus,
   Italic,
   Link2,
   List,
   Quote,
-  RefreshCw,
   Send,
   Settings,
   Sparkles,
@@ -30,25 +29,6 @@ import {
   Underline,
   X,
 } from 'lucide-react'
-
-const aiSuggestions = [
-  {
-    label: 'Написать вступление',
-    prompt: 'Напиши цепляющее вступление для поста о...',
-  },
-  { label: 'Дополнить текст', prompt: 'Разверни эту мысль подробнее: ...' },
-  { label: 'Сократить', prompt: 'Сократи текст, сохранив смысл: ...' },
-  {
-    label: 'Другой стиль',
-    prompt: 'Перепиши в более живом, неформальном стиле: ...',
-  },
-]
-
-const generatedSample = `Многие думают, что для успешного Telegram-канала нужно публиковать каждый день. Но это миф.
-
-Регулярность важнее частоты. Аудитория ценит предсказуемость: если вы выходите 3 раза в неделю — выходите ровно 3 раза. Каждый раз.
-
-Качество одного сильного поста в неделю всегда лучше семи посредственных. Читатели это чувствуют.`
 
 type FormatAction = {
   icon: ElementType
@@ -107,9 +87,6 @@ export function CreatePostDashboardPage() {
     'schedule',
   )
   const [showAI, setShowAI] = useState(true)
-  const [aiPrompt, setAiPrompt] = useState('')
-  const [aiResult, setAiResult] = useState('')
-  const [aiLoading, setAiLoading] = useState(false)
   const [createPost, { isLoading: isCreating }] = useCreatePostMutation()
   const [publishPost, { isLoading: isPublishing }] = usePublishPostMutation()
   const [uploadPostMedia, { isLoading: isUploadingMedia }] = useUploadPostMediaMutation()
@@ -195,31 +172,6 @@ export function CreatePostDashboardPage() {
       el.focus()
       el.setSelectionRange(cursor, cursor)
     })
-  }
-
-  /**
-   * Generates a mocked AI completion for draft editing.
-   */
-  const handleAIGenerate = async () => {
-    if (!aiPrompt.trim()) {
-      return
-    }
-    setAiLoading(true)
-    await new Promise((resolve) => {
-      setTimeout(resolve, 1200)
-    })
-    setAiResult(generatedSample)
-    setAiLoading(false)
-  }
-
-  /**
-   * Inserts generated AI text into the draft body.
-   */
-  const insertAIResult = () => {
-    setBody((currentBody) => (currentBody ? `${currentBody}\n\n${aiResult}` : aiResult))
-    setAiResult('')
-    setShowAI(false)
-    setAiPrompt('')
   }
 
   /**
@@ -417,90 +369,15 @@ export function CreatePostDashboardPage() {
           </div>
 
           {showAI ? (
-            <div className="overflow-hidden rounded-xl border border-border bg-card">
-              <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles size={13} style={{ color: 'oklch(0.420 0.095 200)' }} />
-                  <span className="text-sm font-semibold">AI-помощник</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  {aiSuggestions.map((suggestion) => (
-                    <Button
-                      key={suggestion.label}
-                      variant="outline"
-                      onClick={() => setAiPrompt(suggestion.prompt)}
-                      className="h-auto px-2.5 py-1 text-[11px] font-medium"
-                    >
-                      {suggestion.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-3 p-4">
-                <Textarea
-                  placeholder="О чём будет ваш пост? Например: разбор кейса, совет аудитории, история из практики..."
-                  value={aiPrompt}
-                  onChange={(event) => setAiPrompt(event.target.value)}
-                  className="min-h-[80px] resize-none border-border bg-background text-sm focus-visible:ring-1"
-                />
-                <div className="flex justify-end">
-                  <Button
-                    disabled={aiLoading || !aiPrompt.trim()}
-                    onClick={() => void handleAIGenerate()}
-                    className="gap-2 text-sm font-medium text-background hover:opacity-85"
-                    style={{ background: 'oklch(0.420 0.095 200)' }}
-                  >
-                    {aiLoading ? (
-                      <RefreshCw size={13} className="animate-spin" />
-                    ) : (
-                      <Sparkles size={13} />
-                    )}
-                    {aiLoading ? 'Генерируем...' : 'Сгенерировать'}
-                  </Button>
-                </div>
-              </div>
-
-              {aiResult ? (
-                <div className="border-t border-border">
-                  <div className="flex items-center justify-between bg-secondary/20 px-4 py-3">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      Результат
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        title="Сбросить"
-                        onClick={() => setAiResult('')}
-                      >
-                        <RefreshCw size={12} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        title="Скопировать"
-                        onClick={() => void navigator.clipboard.writeText(aiResult)}
-                      >
-                        <Copy size={12} />
-                      </Button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        className="ml-1"
-                        onClick={insertAIResult}
-                      >
-                        <Send size={11} />
-                        Вставить в пост
-                      </Button>
-                    </div>
-                  </div>
-                  <p className="whitespace-pre-line px-4 py-3 text-sm leading-relaxed text-foreground">
-                    {aiResult}
-                  </p>
-                </div>
-              ) : null}
-            </div>
+            <AiPostAssistantPanel
+              body={body}
+              hasMedia={hasMedia}
+              onReplace={setBody}
+              onInsert={(text) =>
+                setBody((prev) => (prev ? `${prev}\n\n${text}` : text))
+              }
+              onUndo={setBody}
+            />
           ) : null}
         </div>
 
