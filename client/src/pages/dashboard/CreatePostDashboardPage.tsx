@@ -106,7 +106,7 @@ export function CreatePostDashboardPage() {
   const [publishMode, setPublishMode] = useState<'now' | 'schedule'>(
     'schedule',
   )
-  const [showAI, setShowAI] = useState(false)
+  const [showAI, setShowAI] = useState(true)
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiResult, setAiResult] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
@@ -439,7 +439,7 @@ export function CreatePostDashboardPage() {
 
               <div className="space-y-3 p-4">
                 <Textarea
-                  placeholder="Опишите, что нужно сгенерировать или улучшить..."
+                  placeholder="О чём будет ваш пост? Например: разбор кейса, совет аудитории, история из практики..."
                   value={aiPrompt}
                   onChange={(event) => setAiPrompt(event.target.value)}
                   className="min-h-[80px] resize-none border-border bg-background text-sm focus-visible:ring-1"
