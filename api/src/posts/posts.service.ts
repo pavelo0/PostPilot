@@ -10,6 +10,7 @@ import type { Post } from '../generated/prisma/client';
 import {
   MEDIA_STORAGE,
   type MediaStorage,
+  type StoredMediaFile,
 } from '../media/media-storage.interface';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleService } from '../queue/schedule.service';
@@ -375,6 +376,28 @@ export class PostsService {
     await this.prisma.postMedia.delete({ where: { id: mediaId } });
 
     return this.getByIdForUser(postId, userId);
+  }
+
+  /**
+   * Loads stored media bytes for preview in the editor.
+   */
+  async getMediaContentForUser(
+    postId: string,
+    userId: string,
+    mediaId: string,
+  ): Promise<StoredMediaFile> {
+    const post = await this.findOwnedPostOrThrow(postId, userId);
+    const mediaItem = post.mediaItems.find((item) => item.id === mediaId);
+
+    if (!mediaItem) {
+      throw new NotFoundException('Media not found');
+    }
+
+    if (!mediaItem.storageKey) {
+      throw new NotFoundException('Media preview is not available');
+    }
+
+    return this.mediaStorage.load(mediaItem.storageKey);
   }
 
   /**

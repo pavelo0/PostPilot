@@ -25,14 +25,17 @@ type TextareaProps = React.ComponentProps<'textarea'> &
 /**
  * Shared textarea with the same visual language as Input.
  */
-function Textarea({ className, variant, ...props }: TextareaProps) {
-  return (
-    <textarea
-      data-slot="textarea"
-      className={cn(textareaVariants({ variant }), className)}
-      {...props}
-    />
-  )
-}
+const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
+  function Textarea({ className, variant, ...props }, ref) {
+    return (
+      <textarea
+        ref={ref}
+        data-slot="textarea"
+        className={cn(textareaVariants({ variant }), className)}
+        {...props}
+      />
+    )
+  },
+)
 
 export { Textarea }

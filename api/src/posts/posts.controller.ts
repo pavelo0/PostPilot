@@ -9,6 +9,7 @@ import {
   Post as HttpPost,
   Query,
   Req,
+  StreamableFile,
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
@@ -123,6 +124,27 @@ export class PostsController {
   ): Promise<{ success: true }> {
     await this.postsService.removeForUser(id, request.authUser!.id);
     return { success: true };
+  }
+
+  /**
+   * Returns stored media file for preview in the editor.
+   */
+  @Get(':id/media/:mediaId/content')
+  async getMediaContent(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('mediaId') mediaId: string,
+  ): Promise<StreamableFile> {
+    const file = await this.postsService.getMediaContentForUser(
+      id,
+      request.authUser!.id,
+      mediaId,
+    );
+
+    return new StreamableFile(file.buffer, {
+      type: file.mimeType,
+      disposition: `inline; filename="${encodeURIComponent(file.originalName)}"`,
+    });
   }
 
   /**

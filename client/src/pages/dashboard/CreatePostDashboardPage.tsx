@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Loader } from '@/components/ui/loader'
 import { Textarea } from '@/components/ui/textarea'
 import { AiPostAssistantPanel } from '@/components/post/AiPostAssistantPanel'
+import { UnsavedPostChangesGuard } from '@/components/post/UnsavedPostChangesGuard'
 import { useCreatePostMutation, usePublishPostMutation, useUploadPostMediaMutation } from '@/store/api/posts-api'
 import { getBotSetup, type BotChannelStatus } from '@/utils/bot/bot.api'
 import { postBodySchema } from '@/utils/posts/post.schema'
@@ -73,6 +74,7 @@ export function CreatePostDashboardPage() {
   const [searchParams] = useSearchParams()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const allowNavigationRef = useRef(false)
 
   const [name, setName] = useState('')
   const [body, setBody] = useState('')
@@ -192,6 +194,32 @@ export function CreatePostDashboardPage() {
     setMediaFiles((prev) => prev.filter((_, i) => i !== index))
   }
 
+  /** Saves current form as draft (used by navigation guard). */
+  const saveDraft = async (): Promise<boolean> => {
+    const bodyValidation = postBodySchema.safeParse({ body })
+    if (!bodyValidation.success) {
+      toast.error(bodyValidation.error.issues[0]?.message ?? 'Введите текст поста')
+      return false
+    }
+
+    try {
+      const post = await createPost({
+        title: name.trim() ? name.trim() : undefined,
+        body: bodyValidation.data.body,
+      }).unwrap()
+
+      if (mediaFiles.length > 0) {
+        await uploadPostMedia({ id: post.id, files: mediaFiles }).unwrap()
+      }
+
+      toast.success('Черновик сохранён')
+      return true
+    } catch (error) {
+      toast.error(getMutationErrorMessage(error, 'Не удалось сохранить черновик'))
+      return false
+    }
+  }
+
   /**
    * Creates draft or publishes post depending on selected mode.
    */
@@ -241,6 +269,7 @@ export function CreatePostDashboardPage() {
         }
 
         toast.success('Пост запланирован')
+        allowNavigationRef.current = true
         navigate(`/dashboard/calendar?date=${scheduleDate}`)
         return
       }
@@ -264,6 +293,7 @@ export function CreatePostDashboardPage() {
         toast.success('Черновик сохранён')
       }
 
+      allowNavigationRef.current = true
       navigate('/dashboard/posts')
     } catch (error) {
       toast.error(
@@ -284,9 +314,16 @@ export function CreatePostDashboardPage() {
   const charCount = body.length
   const wordCount = body.trim() ? body.trim().split(/\s+/).length : 0
   const isOverLimit = charCount > charLimit
+  const isDirty =
+    name.trim().length > 0 || body.trim().length > 0 || mediaFiles.length > 0
 
   return (
     <div className="max-w-5xl">
+      <UnsavedPostChangesGuard
+        isDirty={isDirty}
+        onSaveDraft={saveDraft}
+        allowNavigationRef={allowNavigationRef}
+      />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1fr_280px]">
         <div className="space-y-4">
           <div className="space-y-1.5">
@@ -372,9 +409,13 @@ export function CreatePostDashboardPage() {
             <AiPostAssistantPanel
               body={body}
               hasMedia={hasMedia}
+              postTextareaRef={textareaRef}
               onReplace={setBody}
               onInsert={(text) =>
                 setBody((prev) => (prev ? `${prev}\n\n${text}` : text))
+              }
+              onReplaceSelection={(text, start, end) =>
+                setBody((prev) => prev.slice(0, start) + text + prev.slice(end))
               }
               onUndo={setBody}
             />
