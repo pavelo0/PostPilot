@@ -25,7 +25,9 @@ import { Input } from '@/components/ui/input'
 import { Loader } from '@/components/ui/loader'
 import { Textarea } from '@/components/ui/textarea'
 import { AiPostAssistantPanel } from '@/components/post/AiPostAssistantPanel'
+import { UnsavedPostChangesGuard } from '@/components/post/UnsavedPostChangesGuard'
 import { postBodySchema } from '@/utils/posts/post.schema'
+import { postMediaContentUrl } from '@/utils/posts/post-media-url'
 import { cn } from '@/lib/utils'
 import {
   useDeletePostMediaMutation,
@@ -96,6 +98,7 @@ function PostEditor({ post }: PostEditorProps) {
   const navigate = useNavigate()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const allowNavigationRef = useRef(false)
 
   const [title, setTitle] = useState(post.title ?? '')
   const [body, setBody] = useState(post.body)
@@ -214,18 +217,20 @@ function PostEditor({ post }: PostEditorProps) {
     if (action) { e.preventDefault(); applyFormat(action) }
   }
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     const bodyValidation = postBodySchema.safeParse({ body })
     if (!bodyValidation.success) {
       toast.error(bodyValidation.error.issues[0]?.message ?? 'Введите текст поста')
-      return
+      return false
     }
-    if (!isDirty) return
+    if (!isDirty) return true
     try {
       await updatePost({ id: post.id, title: title || undefined, body: bodyValidation.data.body }).unwrap()
       toast.success('Изменения сохранены')
+      return true
     } catch {
       toast.error('Не удалось сохранить пост')
+      return false
     }
   }
 
@@ -241,6 +246,7 @@ function PostEditor({ post }: PostEditorProps) {
         channelId: channelId || undefined,
       }).unwrap()
       toast.success('Пост опубликован в Telegram')
+      allowNavigationRef.current = true
       navigate('/dashboard/posts')
     } catch (err: unknown) {
       const message =
@@ -255,6 +261,11 @@ function PostEditor({ post }: PostEditorProps) {
 
   return (
     <div className="max-w-5xl">
+      <UnsavedPostChangesGuard
+        isDirty={isDirty}
+        onSaveDraft={handleSave}
+        allowNavigationRef={allowNavigationRef}
+      />
       {/* ── Page header ── */}
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost" size="icon-sm">
@@ -380,9 +391,13 @@ function PostEditor({ post }: PostEditorProps) {
             <AiPostAssistantPanel
               body={body}
               hasMedia={hasMedia}
+              postTextareaRef={textareaRef}
               onReplace={setBody}
               onInsert={(text) =>
                 setBody((prev) => (prev ? `${prev}\n\n${text}` : text))
+              }
+              onReplaceSelection={(text, start, end) =>
+                setBody((prev) => prev.slice(0, start) + text + prev.slice(end))
               }
               onUndo={setBody}
             />
@@ -521,13 +536,39 @@ function PostEditor({ post }: PostEditorProps) {
                     {post.mediaItems.map((item, index) => (
                       <div
                         key={item.id}
-                        className="group relative flex aspect-square flex-col items-center justify-center rounded-lg border border-border bg-secondary/40 px-1 text-center text-[10px] font-medium text-muted-foreground"
+                        className="group relative aspect-square overflow-hidden rounded-lg border border-border bg-secondary/30"
                       >
-                        <span>{item.mediaType === 'video' ? 'VID' : 'IMG'} {index + 1}</span>
-                        {item.originalName ? (
-                          <span className="mt-1 line-clamp-2 w-full text-[9px] font-normal opacity-70">
-                            {item.originalName}
-                          </span>
+                        {item.isPending ? (
+                          item.mediaType === 'video' ? (
+                            <video
+                              src={postMediaContentUrl(post.id, item.id)}
+                              className="h-full w-full object-cover"
+                              muted
+                              playsInline
+                              preload="metadata"
+                            />
+                          ) : (
+                            <img
+                              src={postMediaContentUrl(post.id, item.id)}
+                              alt={item.originalName ?? `Media ${index + 1}`}
+                              className="h-full w-full object-cover"
+                              loading="lazy"
+                            />
+                          )
+                        ) : (
+                          <div className="flex h-full w-full flex-col items-center justify-center px-1 text-center text-[10px] font-medium text-muted-foreground">
+                            <span>{item.mediaType === 'video' ? 'VID' : 'IMG'} {index + 1}</span>
+                            {item.originalName ? (
+                              <span className="mt-1 line-clamp-2 w-full text-[9px] font-normal opacity-70">
+                                {item.originalName}
+                              </span>
+                            ) : null}
+                          </div>
+                        )}
+                        {item.mediaType === 'video' && item.isPending ? (
+                          <div className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/60 px-1 py-0.5 text-[9px] text-white">
+                            VID
+                          </div>
                         ) : null}
                         {item.isPending ? (
                           <button

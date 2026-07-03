@@ -1,10 +1,9 @@
 import { useEffect } from 'react'
 import {
-  BrowserRouter,
+  createBrowserRouter,
   Navigate,
   Outlet,
-  Route,
-  Routes,
+  RouterProvider,
   useLocation,
 } from 'react-router-dom'
 import { AuthLayout } from '@/layouts/AuthLayout'
@@ -83,45 +82,56 @@ function ProtectedRoute() {
   return <Outlet />
 }
 
+const router = createBrowserRouter([
+  {
+    element: <AuthBootstrapGate />,
+    children: [
+      {
+        element: <LandingLayout />,
+        children: [{ index: true, element: <LandingPage /> }],
+      },
+      {
+        element: <GuestOnlyRoute />,
+        children: [
+          {
+            element: <AuthLayout />,
+            children: [
+              { path: 'login', element: <LoginPage /> },
+              { path: 'register', element: <RegisterPage /> },
+              { path: 'verify-email', element: <VerifyEmailPage /> },
+              { path: 'forgot-password', element: <ForgotPasswordPage /> },
+            ],
+          },
+        ],
+      },
+      { path: 'subscribe', element: <SubscribePage /> },
+      { path: 'design', element: <DesignPage /> },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          {
+            path: 'dashboard',
+            element: <ServiceLayout />,
+            children: [
+              { index: true, element: <DashboardOverviewPage /> },
+              { path: 'posts', element: <PostsDashboardPage /> },
+              { path: 'posts/new', element: <CreatePostDashboardPage /> },
+              { path: 'posts/:id', element: <EditPostDashboardPage /> },
+              { path: 'ai-assistant', element: <AIAssistantDashboardPage /> },
+              { path: 'calendar', element: <CalendarDashboardPage /> },
+              { path: 'channels', element: <ChannelsDashboardPage /> },
+              { path: 'analytics', element: <AnalyticsDashboardPage /> },
+              { path: 'drafts', element: <DraftsDashboardPage /> },
+              { path: 'settings', element: <SettingsDashboardPage /> },
+            ],
+          },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+])
+
 export function AppRouter() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<AuthBootstrapGate />}>
-          <Route element={<LandingLayout />}>
-            <Route index element={<LandingPage />} />
-          </Route>
-
-          <Route element={<GuestOnlyRoute />}>
-            <Route element={<AuthLayout />}>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route path="/verify-email" element={<VerifyEmailPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            </Route>
-          </Route>
-
-          <Route path="/subscribe" element={<SubscribePage />} />
-          <Route path="/design" element={<DesignPage />} />
-
-          <Route element={<ProtectedRoute />}>
-            <Route path="/dashboard" element={<ServiceLayout />}>
-              <Route index element={<DashboardOverviewPage />} />
-              <Route path="posts" element={<PostsDashboardPage />} />
-              <Route path="posts/new" element={<CreatePostDashboardPage />} />
-              <Route path="posts/:id" element={<EditPostDashboardPage />} />
-              <Route path="ai-assistant" element={<AIAssistantDashboardPage />} />
-              <Route path="calendar" element={<CalendarDashboardPage />} />
-              <Route path="channels" element={<ChannelsDashboardPage />} />
-              <Route path="analytics" element={<AnalyticsDashboardPage />} />
-              <Route path="drafts" element={<DraftsDashboardPage />} />
-              <Route path="settings" element={<SettingsDashboardPage />} />
-            </Route>
-          </Route>
-
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  )
+  return <RouterProvider router={router} />
 }
