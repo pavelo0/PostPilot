@@ -72,6 +72,18 @@ export class TelegramService {
   }
 
   /**
+   * Returns member count for a channel or group chat.
+   */
+  async getChatMemberCount(
+    botToken: string,
+    chatId: string,
+  ): Promise<number> {
+    return this.callTelegram<number>(botToken, 'getChatMemberCount', {
+      chat_id: chatId,
+    });
+  }
+
+  /**
    * Sends HTML-formatted message to chat.
    * Telegram parses <b>, <i>, <u>, <s>, <code>, <pre>, <a>, <blockquote>.
    */

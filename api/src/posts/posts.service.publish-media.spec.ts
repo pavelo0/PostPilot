@@ -14,6 +14,7 @@ jest.mock('../telegram/telegram.service', () => ({
   },
 }));
 
+import { BadRequestException } from '@nestjs/common';
 import { PostsService } from './posts.service';
 import { ScheduleService } from '../queue/schedule.service';
 import { TelegramService } from '../telegram/telegram.service';
@@ -119,5 +120,52 @@ describe('PostsService publish with stored media', () => {
     expect(mediaStorage.load).toHaveBeenCalledWith('posts/post-1/media-1.jpg');
     expect(telegramService.sendPhoto).toHaveBeenCalled();
     expect(mediaStorage.deleteMany).toHaveBeenCalledWith(['posts/post-1/media-1.jpg']);
+  });
+
+  it('marks scheduled post as failed when bot token is missing', async () => {
+    const scheduledPost = {
+      id: 'post-1',
+      userId: 'user-1',
+      channelId: 'channel-1',
+      title: null,
+      body: 'Caption',
+      status: 'scheduled',
+      scheduledAt: new Date('2026-07-01T12:00:00.000Z'),
+      telegramMessageId: null,
+      publishedAt: null,
+      errorMessage: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      channel: { title: 'Channel', telegramUsername: '@demo' },
+      mediaItems: [],
+    };
+
+    prisma.post.findFirst.mockResolvedValue(scheduledPost);
+    prisma.post.update.mockResolvedValue({
+      ...scheduledPost,
+      status: 'failed',
+      errorMessage: 'Connect bot token first',
+    });
+    (
+      botConnectionsService.getRequiredActiveTokenForUser as jest.Mock
+    ).mockRejectedValueOnce(
+      new BadRequestException('Connect bot token first'),
+    );
+
+    await expect(
+      postsService.publishForUser('post-1', 'user-1', {}),
+    ).rejects.toThrow('Connect bot token first');
+
+    expect(prisma.post.update).toHaveBeenCalledWith({
+      where: { id: 'post-1' },
+      data: {
+        status: 'failed',
+        channelId: 'channel-1',
+        telegramMessageId: null,
+        publishedAt: null,
+        errorMessage: 'Connect bot token first',
+      },
+    });
+    expect(scheduleService.cancelScheduledPost).toHaveBeenCalledWith('post-1');
   });
 });

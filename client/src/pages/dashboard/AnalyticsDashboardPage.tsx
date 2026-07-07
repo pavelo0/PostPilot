@@ -1,173 +1,368 @@
-import { useState } from 'react'
-import { ArrowUpRight, Eye, TrendingUp, Users } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  AlertCircle,
+  ArrowUpRight,
+  CalendarClock,
+  FileText,
+  Loader2,
+  Radio,
+  Users,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+  useGetAnalyticsOverviewQuery,
+  type AnalyticsPeriod,
+} from '@/store/api/analytics-api'
+import { getBotSetup, type BotChannelStatus } from '@/utils/bot/bot.api'
 
-const periods = ['7 дней', '30 дней', '3 месяца', '6 месяцев']
-
-const kpis = [
-  { label: 'Подписчики', value: '12 480', delta: '+3.2%', sub: 'за период' },
-  { label: 'Охват', value: '48 210', delta: '+11.4%', sub: 'уникальных' },
-  { label: 'Просмотры', value: '124 500', delta: '+8.7%', sub: 'всего' },
-  { label: 'Вовлечённость', value: '6.8%', delta: '+0.4%', sub: 'ср. по постам' },
+const periodOptions: { label: string; value: AnalyticsPeriod }[] = [
+  { label: '7 дней', value: '7d' },
+  { label: '30 дней', value: '30d' },
+  { label: '3 месяца', value: '90d' },
+  { label: '6 месяцев', value: '180d' },
 ]
 
-const topPosts = [
-  { title: 'Кейс: рост с нуля до 10 000 подписчиков', views: 6120, er: '9.4%', date: '14 июн' },
-  { title: 'Как выбрать тему для Telegram-канала', views: 4210, er: '7.1%', date: '20 июн' },
-  { title: 'Топ-5 ошибок при ведении канала', views: 3850, er: '6.8%', date: '18 июн' },
-  { title: 'Инструменты для работы с контентом', views: 3210, er: '5.9%', date: '10 июн' },
-]
+const ALL_CHANNELS_VALUE = 'all'
 
-const barData = [
-  { day: 'Пн', value: 4200 },
-  { day: 'Вт', value: 3800 },
-  { day: 'Ср', value: 5100 },
-  { day: 'Чт', value: 6200 },
-  { day: 'Пт', value: 4900 },
-  { day: 'Сб', value: 3200 },
-  { day: 'Вс', value: 2800 },
-]
+function formatChannelLabel(channel: BotChannelStatus): string {
+  return channel.title ?? channel.telegramUsername ?? channel.telegramChatId
+}
 
-const maxBar = Math.max(...barData.map((item) => item.value))
+function formatNumber(value: number | null): string {
+  if (value === null) {
+    return '—'
+  }
+  return value.toLocaleString('ru')
+}
+
+function formatPostDate(isoDate: string): string {
+  return new Date(isoDate).toLocaleDateString('ru', {
+    day: 'numeric',
+    month: 'short',
+  })
+}
+
+function formatChartLabel(dateKey: string): string {
+  return new Date(`${dateKey}T12:00:00.000Z`).toLocaleDateString('ru', {
+    day: 'numeric',
+    month: 'short',
+  })
+}
 
 export function AnalyticsDashboardPage() {
-  const [period, setPeriod] = useState('7 дней')
+  const [period, setPeriod] = useState<AnalyticsPeriod>('7d')
+  const [channelId, setChannelId] = useState(ALL_CHANNELS_VALUE)
+  const [channels, setChannels] = useState<BotChannelStatus[]>([])
+  const [isChannelsLoading, setIsChannelsLoading] = useState(true)
+  const [channelsError, setChannelsError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    const loadChannels = async (): Promise<void> => {
+      setIsChannelsLoading(true)
+      setChannelsError(null)
+      try {
+        const setup = await getBotSetup()
+        if (cancelled) {
+          return
+        }
+        setChannels(setup.channels)
+      } catch {
+        if (!cancelled) {
+          setChannels([])
+          setChannelsError('Не удалось загрузить список каналов')
+        }
+      } finally {
+        if (!cancelled) {
+          setIsChannelsLoading(false)
+        }
+      }
+    }
+
+    void loadChannels()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const selectedChannelId =
+    channelId === ALL_CHANNELS_VALUE ? undefined : channelId
+
+  const {
+    data: overview,
+    isLoading,
+    isFetching,
+    isError,
+    error,
+  } = useGetAnalyticsOverviewQuery({
+    period,
+    channelId: selectedChannelId,
+  })
+
+  const maxBar = useMemo(() => {
+    const values = overview?.publicationsByDay.map((item) => item.count) ?? [0]
+    return Math.max(...values, 1)
+  }, [overview?.publicationsByDay])
+
+  const chartItems = useMemo(() => {
+    const items = overview?.publicationsByDay ?? []
+    if (items.length <= 14) {
+      return items
+    }
+    return items.slice(-14)
+  }, [overview?.publicationsByDay])
+
+  const errorMessage =
+    error && 'status' in error ? 'Не удалось загрузить аналитику' : null
+
+  if (!isChannelsLoading && channels.length === 0) {
+    return (
+      <Card className="flex flex-col items-center gap-4 p-10 text-center">
+        <Radio size={28} className="text-muted-foreground" />
+        <div className="space-y-1">
+          <p className="text-sm font-semibold">Нет подключённых каналов</p>
+          <p className="text-sm text-muted-foreground">
+            Подключите канал, чтобы видеть подписчиков и статистику публикаций.
+          </p>
+        </div>
+        <Button asChild>
+          <Link to="/dashboard/channels">Подключить канал</Link>
+        </Button>
+      </Card>
+    )
+  }
 
   return (
     <div className="w-full space-y-5">
-      <div className="w-fit rounded-lg bg-secondary p-1">
-        {periods.map((periodItem) => (
-          <Button
-            key={periodItem}
-            type="button"
-            onClick={() => setPeriod(periodItem)}
-            variant="ghost"
-            size="sm"
-            className={`h-auto px-3 py-1.5 text-xs font-medium ${
-              period === periodItem
-                ? 'bg-background text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="w-fit rounded-lg bg-secondary p-1">
+          {periodOptions.map((periodItem) => (
+            <Button
+              key={periodItem.value}
+              type="button"
+              onClick={() => setPeriod(periodItem.value)}
+              variant="ghost"
+              size="sm"
+              className={`h-auto px-3 py-1.5 text-xs font-medium ${
+                period === periodItem.value
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {periodItem.label}
+            </Button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 sm:min-w-[240px] sm:justify-end">
+          <label htmlFor="analytics-channel" className="sr-only">
+            Канал
+          </label>
+          <select
+            id="analytics-channel"
+            value={channelId}
+            onChange={(event) => setChannelId(event.target.value)}
+            disabled={isChannelsLoading}
+            className="h-9 w-full min-w-[200px] cursor-pointer appearance-none rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-1 focus:ring-ring sm:max-w-xs"
           >
-            {periodItem}
-          </Button>
-        ))}
+            <option value={ALL_CHANNELS_VALUE}>Все каналы</option>
+            {channels.map((channel) => (
+              <option key={channel.id} value={channel.id}>
+                {formatChannelLabel(channel)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
+      {channelsError ? (
+        <Card className="flex items-center gap-2 border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+          <AlertCircle size={16} />
+          {channelsError}
+        </Card>
+      ) : null}
+
+      {isError ? (
+        <Card className="flex items-center gap-2 border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+          <AlertCircle size={16} />
+          {errorMessage ?? 'Не удалось загрузить аналитику'}
+        </Card>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {kpis.map((kpi) => (
-          <Card key={kpi.label} className="p-5">
-            <p className="mb-3 text-xs font-medium text-muted-foreground">{kpi.label}</p>
-            <p className="mb-1 text-2xl font-bold tabular-nums">{kpi.value}</p>
-            <div className="flex items-center gap-1.5">
-              <span
-                className="flex items-center gap-0.5 text-xs font-semibold"
-                style={{ color: 'oklch(0.420 0.095 200)' }}
-              >
-                <TrendingUp size={10} />
-                {kpi.delta}
-              </span>
-              <span className="text-xs text-muted-foreground">{kpi.sub}</span>
-            </div>
-          </Card>
-        ))}
+        {[
+          {
+            label: 'Подписчики',
+            value: formatNumber(overview?.kpis.subscribers ?? null),
+            sub: 'сейчас',
+            icon: Users,
+          },
+          {
+            label: 'Опубликовано',
+            value: formatNumber(overview?.kpis.publishedCount ?? 0),
+            sub: 'за период',
+            icon: FileText,
+          },
+          {
+            label: 'Запланировано',
+            value: formatNumber(overview?.kpis.scheduledCount ?? 0),
+            sub: 'всего',
+            icon: CalendarClock,
+          },
+          {
+            label: 'Черновики',
+            value: formatNumber(overview?.kpis.draftsCount ?? 0),
+            sub: 'всего',
+            icon: FileText,
+          },
+        ].map((kpi) => {
+          const Icon = kpi.icon
+          return (
+            <Card key={kpi.label} className="p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
+                <Icon size={14} className="text-muted-foreground" />
+              </div>
+              <p className="mb-1 text-2xl font-bold tabular-nums">
+                {isLoading ? '…' : kpi.value}
+              </p>
+              <p className="text-xs text-muted-foreground">{kpi.sub}</p>
+            </Card>
+          )
+        })}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="overflow-hidden lg:col-span-2">
           <div className="border-b border-border px-5 py-4">
-            <h2 className="text-sm font-semibold">Просмотры по дням</h2>
-            <p className="text-xs text-muted-foreground">Охват публикаций за выбранный период</p>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold">Публикации по дням</h2>
+              {isFetching ? <Loader2 size={14} className="animate-spin text-muted-foreground" /> : null}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Количество опубликованных постов за выбранный период
+            </p>
           </div>
           <div className="px-5 py-5">
-            <div className="flex h-40 items-end gap-2">
-              {barData.map((item) => (
-                <div key={item.day} className="flex flex-1 flex-col items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {(item.value / 1000).toFixed(1)}k
-                  </span>
-                  <div
-                    className="w-full rounded-md"
-                    style={{
-                      height: `${(item.value / maxBar) * 100}%`,
-                      background: 'oklch(0.420 0.095 200)',
-                      opacity: 0.8,
-                      minHeight: '4px',
-                    }}
-                  />
-                  <span className="text-[11px] text-muted-foreground">{item.day}</span>
-                </div>
-              ))}
-            </div>
+            {isLoading ? (
+              <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
+                Загрузка…
+              </div>
+            ) : chartItems.length === 0 ? (
+              <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
+                Нет публикаций за выбранный период
+              </div>
+            ) : (
+              <div className="flex h-40 items-end gap-2">
+                {chartItems.map((item) => (
+                  <div key={item.date} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {item.count}
+                    </span>
+                    <div
+                      className="w-full rounded-md"
+                      style={{
+                        height: `${(item.count / maxBar) * 100}%`,
+                        background: 'oklch(0.420 0.095 200)',
+                        opacity: item.count > 0 ? 0.8 : 0.2,
+                        minHeight: '4px',
+                      }}
+                    />
+                    <span className="max-w-full truncate text-[11px] text-muted-foreground">
+                      {formatChartLabel(item.date)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </Card>
 
         <Card className="overflow-hidden">
           <div className="border-b border-border px-5 py-4">
-            <h2 className="text-sm font-semibold">Рост аудитории</h2>
+            <h2 className="text-sm font-semibold">Сводка за период</h2>
           </div>
           <div className="space-y-4 p-5">
             {[
-              { label: 'Новые подписчики', value: '+412', icon: Users },
-              { label: 'Отписки', value: '-38', icon: Users, negative: true },
-              { label: 'Охват (ср.)', value: '6 888', icon: Eye },
-            ].map((item) => {
-              const Icon = item.icon
-              return (
-                <div key={item.label} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-md bg-secondary">
-                      <Icon size={13} className="text-muted-foreground" />
-                    </div>
-                    <span className="text-sm text-muted-foreground">{item.label}</span>
-                  </div>
-                  <span
-                    className={`text-sm font-semibold tabular-nums ${
-                      item.negative ? 'text-destructive' : ''
-                    }`}
-                    style={!item.negative ? { color: 'oklch(0.420 0.095 200)' } : undefined}
-                  >
-                    {item.value}
-                  </span>
-                </div>
-              )
-            })}
+              {
+                label: 'Опубликовано',
+                value: overview?.kpis.publishedCount ?? 0,
+              },
+              {
+                label: 'Запланировано',
+                value: overview?.kpis.scheduledCount ?? 0,
+              },
+              {
+                label: 'Ошибки публикации',
+                value: overview?.kpis.failedCount ?? 0,
+                negative: (overview?.kpis.failedCount ?? 0) > 0,
+              },
+            ].map((item) => (
+              <div key={item.label} className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">{item.label}</span>
+                <span
+                  className={`text-sm font-semibold tabular-nums ${
+                    item.negative ? 'text-destructive' : ''
+                  }`}
+                  style={!item.negative ? { color: 'oklch(0.420 0.095 200)' } : undefined}
+                >
+                  {isLoading ? '…' : item.value.toLocaleString('ru')}
+                </span>
+              </div>
+            ))}
           </div>
         </Card>
       </div>
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold">Лучшие посты</h2>
-          <span className="text-xs text-muted-foreground">по просмотрам</span>
+          <h2 className="text-sm font-semibold">Последние публикации</h2>
+          <span className="text-xs text-muted-foreground">за выбранный период</span>
         </div>
-        <div className="divide-y divide-border">
-          {topPosts.map((post, index) => (
-            <div
-              key={post.title}
-              className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-secondary/20"
-            >
-              <span className="w-5 shrink-0 text-sm font-bold tabular-nums text-muted-foreground">
-                {index + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{post.title}</p>
-                <p className="text-xs text-muted-foreground">{post.date}</p>
+        {isLoading ? (
+          <div className="px-5 py-8 text-sm text-muted-foreground">Загрузка…</div>
+        ) : (overview?.recentPosts.length ?? 0) === 0 ? (
+          <div className="px-5 py-8 text-sm text-muted-foreground">
+            Нет опубликованных постов за выбранный период
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {overview?.recentPosts.map((post, index) => (
+              <div
+                key={post.id}
+                className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-secondary/20"
+              >
+                <span className="w-5 shrink-0 text-sm font-bold tabular-nums text-muted-foreground">
+                  {index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">
+                    {post.title ?? post.preview}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatPostDate(post.publishedAt)}
+                    {post.channelLabel ? ` · ${post.channelLabel}` : ''}
+                  </p>
+                </div>
+                {post.telegramPostUrl ? (
+                  <a
+                    href={post.telegramPostUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+                    aria-label="Открыть пост в Telegram"
+                  >
+                    <ArrowUpRight size={14} />
+                  </a>
+                ) : null}
               </div>
-              <div className="shrink-0 text-right">
-                <p className="flex items-center gap-1 text-sm font-semibold tabular-nums">
-                  <Eye size={12} className="text-muted-foreground" />
-                  {post.views.toLocaleString('ru')}
-                </p>
-                <p className="text-xs font-medium" style={{ color: 'oklch(0.420 0.095 200)' }}>
-                  ER {post.er}
-                </p>
-              </div>
-              <ArrowUpRight size={14} className="shrink-0 text-muted-foreground" />
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </Card>
     </div>
   )
