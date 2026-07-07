@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AiModule } from './ai/ai.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 import { AuthModule } from './auth/auth.module';
 import { EmailModule } from './email/email.module';
 import { BillingModule } from './billing/billing.module';
@@ -17,6 +18,7 @@ import { PrismaModule } from './prisma/prisma.module';
     EmailModule,
     HealthModule,
     AuthModule,
+    AnalyticsModule,
     AiModule,
     BillingModule,
     BotConnectionsModule,

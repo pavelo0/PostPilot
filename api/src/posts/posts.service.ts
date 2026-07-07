@@ -421,18 +421,22 @@ export class PostsService {
       await this.scheduleService.cancelScheduledPost(postId);
     }
 
-    const botToken =
-      await this.botConnectionsService.getRequiredActiveTokenForUser(userId);
-    const channel = await this.resolvePublishChannel(
-      userId,
-      input.channelId ?? post.channelId ?? undefined,
-    );
-
-    if (!channel) {
-      throw new BadRequestException('Connect channel first');
-    }
+    let publishChannelId: string | null = post.channelId ?? null;
 
     try {
+      const botToken =
+        await this.botConnectionsService.getRequiredActiveTokenForUser(userId);
+      const channel = await this.resolvePublishChannel(
+        userId,
+        input.channelId ?? post.channelId ?? undefined,
+      );
+
+      if (!channel) {
+        throw new BadRequestException('Connect channel first');
+      }
+
+      publishChannelId = channel.id;
+
       const membership = await this.telegramService.getBotMembership(
         botToken,
         channel.telegramChatId,
@@ -555,7 +559,7 @@ export class PostsService {
         where: { id: postId },
         data: {
           status: 'failed',
-          channelId: channel.id,
+          channelId: publishChannelId,
           telegramMessageId: null,
           publishedAt: null,
           errorMessage,

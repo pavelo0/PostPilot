@@ -6,67 +6,88 @@ import { useGetCalendarPostsQuery } from '@/store/api/posts-api'
 import { useScheduledPostsRefetch } from '@/hooks/useScheduledPostsRefetch'
 import { CalendarDayDetailPanel } from './CalendarDayDetailPanel'
 import { CalendarMonthGrid } from './CalendarMonthGrid'
+import type { CalendarPost } from './calendar.types'
 import {
   getMonthRange,
   groupPostsByDate,
+  isSameDay,
   parseDateKey,
   resolveDefaultSelectedDate,
   toDateKey,
 } from './calendar.utils'
 
 const today = new Date()
+const EMPTY_CALENDAR_POSTS: CalendarPost[] = []
 
 export function CalendarDashboardPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const preferredDateRef = useRef<string | null>(searchParams.get('date'))
   const userPickedRef = useRef(false)
-  const viewKeyRef = useRef(`${today.getFullYear()}-${today.getMonth()}`)
   const [year, setYear] = useState(today.getFullYear())
   const [month, setMonth] = useState(today.getMonth())
   const [selectedDate, setSelectedDate] = useState<Date>(today)
 
   const { from, to } = useMemo(() => getMonthRange(year, month), [year, month])
 
-  const { data: posts = [], isLoading, isFetching, refetch } = useGetCalendarPostsQuery({
+  const { data, isLoading, isFetching, refetch } = useGetCalendarPostsQuery({
     from,
     to,
   })
+  const posts = data ?? EMPTY_CALENDAR_POSTS
 
   useScheduledPostsRefetch(posts, refetch)
 
   const postsByDate = useMemo(() => groupPostsByDate(posts), [posts])
 
+  const postsVersionKey = useMemo(
+    () =>
+      posts
+        .map(
+          (post) =>
+            `${post.id}:${post.status}:${post.scheduledAt ?? post.publishedAt ?? post.updatedAt}`,
+        )
+        .join('|'),
+    [posts],
+  )
+
   const selectedDateKey = toDateKey(selectedDate)
   const selectedDayPosts = postsByDate.get(selectedDateKey) ?? []
 
   useEffect(() => {
-    const viewKey = `${year}-${month}`
-    if (viewKeyRef.current !== viewKey) {
-      viewKeyRef.current = viewKey
-      userPickedRef.current = false
-    }
-  }, [year, month])
-
-  useEffect(() => {
-    if (preferredDateRef.current) {
-      const preferred = parseDateKey(preferredDateRef.current)
-      setYear(preferred.getFullYear())
-      setMonth(preferred.getMonth())
-      setSelectedDate(preferred)
-      userPickedRef.current = true
-      preferredDateRef.current = null
-
-      const nextParams = new URLSearchParams(searchParams)
-      nextParams.delete('date')
-      setSearchParams(nextParams, { replace: true })
+    const preferredDateKey = preferredDateRef.current
+    if (!preferredDateKey) {
       return
     }
 
-    if (!userPickedRef.current) {
-      setSelectedDate(resolveDefaultSelectedDate(year, month, postsByDate, null))
+    preferredDateRef.current = null
+    const preferred = parseDateKey(preferredDateKey)
+    userPickedRef.current = true
+    setYear(preferred.getFullYear())
+    setMonth(preferred.getMonth())
+    setSelectedDate(preferred)
+
+    setSearchParams(
+      (params) => {
+        if (!params.has('date')) {
+          return params
+        }
+        const nextParams = new URLSearchParams(params)
+        nextParams.delete('date')
+        return nextParams
+      },
+      { replace: true },
+    )
+  }, [setSearchParams])
+
+  useEffect(() => {
+    if (userPickedRef.current) {
+      return
     }
-  }, [year, month, postsByDate, searchParams, setSearchParams])
+
+    const nextDate = resolveDefaultSelectedDate(year, month, postsByDate, null)
+    setSelectedDate((current) => (isSameDay(current, nextDate) ? current : nextDate))
+  }, [year, month, postsVersionKey, postsByDate])
 
   const handleSelectDate = (date: Date): void => {
     userPickedRef.current = true
@@ -74,6 +95,7 @@ export function CalendarDashboardPage() {
   }
 
   const handlePreviousMonth = (): void => {
+    userPickedRef.current = false
     if (month === 0) {
       setMonth(11)
       setYear((value) => value - 1)
@@ -83,6 +105,7 @@ export function CalendarDashboardPage() {
   }
 
   const handleNextMonth = (): void => {
+    userPickedRef.current = false
     if (month === 11) {
       setMonth(0)
       setYear((value) => value + 1)
